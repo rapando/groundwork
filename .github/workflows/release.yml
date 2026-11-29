@@ -98,7 +98,7 @@ jobs:
           # pushed with GITHUB_TOKEN, so this tag doesn't trigger another release
           git push origin "refs/tags/$TAG"
       - uses: sigstore/cosign-installer@v4.1.2 # no floating major tag is published
-      - uses: anchore/sbom-action/download-syft@v0.24.3 # likewise
+      - uses: anchore/sbom-action/download-syft@v0.24.4 # likewise
       - name: Hand-written release notes
         # docs/release-notes/<version>.md, when it exists, replaces the generated changelog
         id: notes
