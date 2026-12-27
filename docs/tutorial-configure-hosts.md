@@ -25,13 +25,13 @@ The result:
 | Step | In groundwork | In a terminal |
 |---|---|---|
 | 1. Terraform changes | edit in **Code**, then **Plan** and approve | |
-| 2. Ansible collections | | `ansible-galaxy collection install` |
+| 2. Ansible collections | create `requirements.yml` in **Code** | |
 | 3. Check the connection | **Inventory**: **Ping all**, **Gather facts** | |
 | 4. Roles and playbook | create files in **Code** | |
 | 5. Run the playbook | **Inventory**: **Run playbook** | |
 | 6. Check the services | **Inventory**: **Ad-hoc command…** | `curl`, or a browser |
 
-groundwork never installs Ansible collections (it never runs a package manager), so step 2 is the only one that needs a terminal.
+groundwork installs the collections itself when you save `requirements.yml`, so no step needs a terminal except the optional `curl` in step 6.
 
 ## 1. Make the servers reachable by Ansible
 
@@ -143,7 +143,7 @@ On the **Overview**, press **Plan** on `dev`. The plan builds the image and **re
 
 ## 2. Install the Ansible collections
 
-**In a terminal**, from the repository root. Create `ansible/requirements.yml` (in **Code** or your editor):
+**In groundwork.** Create `ansible/requirements.yml` (**Code** → **+**):
 
 ```yaml
 ---
@@ -153,9 +153,7 @@ collections:
   - name: community.rabbitmq  # rabbitmq_user
 ```
 
-```sh
-ansible-galaxy collection install -r ansible/requirements.yml
-```
+A few seconds after you save it, groundwork installs the collections in the background, where its own runs find them ([Roles and collections](ansible.md#roles-and-collections)). The Code screen says when the install starts, finishes or fails.
 
 If you installed the full `ansible` package rather than `ansible-core`, it already includes all three, and you can skip this.
 
