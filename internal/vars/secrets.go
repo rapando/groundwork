@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -315,8 +316,8 @@ func (s *Secrets) sopsState(ctx context.Context, sec *Secret, abs string, conten
 }
 
 // run executes a decryption tool. Its stdout is the secret: it's returned and
-// never logged. Errors carry the first line of stderr only. pws are passed as
-// pipes at /dev/fd/3, /dev/fd/4, …
+// never logged. Errors carry one line of stderr only (stderrError). pws are
+// passed as pipes at /dev/fd/3, /dev/fd/4, …
 func (s *Secrets) run(ctx context.Context, dir string, env []string, stdin []byte, pws []string, argv ...string) (string, error) {
 	return s.runWith(ctx, dir, append(s.Environ(), env...), stdin, pws, argv...)
 }
@@ -345,17 +346,41 @@ func (s *Secrets) runWith(ctx context.Context, dir string, environ []string, std
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if i := strings.IndexByte(msg, '\n'); i >= 0 {
-			msg = msg[:i]
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		msg = strings.TrimPrefix(strings.TrimPrefix(msg, "ERROR! "), "[ERROR]: ") // ansible-core < 2.19, and later
-		return "", errors.New(msg)
+		return "", errors.New(firstNonEmptyStr(stderrError(stderr.String()), err.Error()))
 	}
 	return stdout.String(), nil
+}
+
+// pythonWarning matches the first line of a warning Python prints on stderr:
+// "/path/file.py:17: SomeWarning: text". The source line follows, indented.
+var pythonWarning = regexp.MustCompile(`^.+:\d+: \w*Warning: `)
+
+// stderrError picks the one line of a failed tool's stderr that says what
+// went wrong: ansible's own error if there is one, else the first line that
+// isn't a warning, else ansible's first warning. It is "" when stderr is
+// empty or holds only Python warnings, which never explain a failure.
+func stderrError(stderr string) string {
+	var plain, warning string
+	afterPython := false
+	for _, raw := range strings.Split(stderr, "\n") {
+		l := strings.TrimSpace(raw)
+		source := afterPython && strings.TrimLeft(raw, " \t") != raw
+		afterPython = pythonWarning.MatchString(l)
+		if l == "" || source || afterPython {
+			continue
+		}
+		for _, prefix := range []string{"ERROR! ", "[ERROR]: "} { // ansible-core < 2.19, and later
+			if msg, ok := strings.CutPrefix(l, prefix); ok {
+				return msg
+			}
+		}
+		if strings.HasPrefix(l, "[WARNING]: ") || strings.HasPrefix(l, "[DEPRECATION WARNING]: ") {
+			warning = firstNonEmptyStr(warning, l)
+			continue
+		}
+		plain = firstNonEmptyStr(plain, l)
+	}
+	return firstNonEmptyStr(plain, warning)
 }
 
 // vaultArgs is how ansible-vault opens vp's vault: its ansible.cfg, its

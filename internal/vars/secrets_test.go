@@ -90,6 +90,32 @@ func TestSecretsDiscoveryAndSopsReveal(t *testing.T) {
 	}
 }
 
+func TestStderrError(t *testing.T) {
+	const python = "/lib/python3.15/site-packages/ansible/_internal/_ssh/_ssh_agent.py:17: CryptographyDeprecationWarning: DSA is deprecated.\n" +
+		"  from cryptography.hazmat.primitives.asymmetric.dsa import (\n"
+	const failed = "Decryption failed (no vault secrets were found that could decrypt)."
+	for name, c := range map[string]struct{ stderr, want string }{
+		"python warning, new prefix":    {python + "[ERROR]: " + failed + "\n\n<<< caused by >>>\n\nmore\n", failed},
+		"python warning, old prefix":    {python + "ERROR! " + failed + "\n", failed},
+		"no warning, new prefix":        {"[ERROR]: " + failed + "\n", failed},
+		"no warning, old prefix":        {"ERROR! " + failed + "\nmore\n", failed},
+		"ansible warnings, then error":  {"[WARNING]: odd\n[DEPRECATION WARNING]: old\n[ERROR]: " + failed + "\n", failed},
+		"wrapped warning, then error":   {"[WARNING]: a long warning that\nwent on\nERROR! " + failed + "\n", failed},
+		"warnings, then unprefixed":     {python + "[WARNING]: odd\nusage: ansible-vault\nmore\n", "usage: ansible-vault"},
+		"python warning without source": {"sys:1: ResourceWarning: unclosed file\nboom\n", "boom"},
+		"only python warnings":          {python + python, ""},
+		"only warnings":                 {python + "[WARNING]: odd\n[WARNING]: odder\n", "[WARNING]: odd"},
+		"empty":                         {"", ""},
+		"blank":                         {"\n \n", ""},
+		"sops":                          {"Failed to get the data key required to decrypt the SOPS file.\n\nGroup 0: FAILED\n  age1xyz: FAILED\n", "Failed to get the data key required to decrypt the SOPS file."},
+		"indented first line":           {"\n  boom\nmore\n", "boom"},
+	} {
+		if got := stderrError(c.stderr); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 // Real ansible-vault round trip: encrypt_string → inline value → reveal.
 func TestVaultRoundTrip(t *testing.T) {
 	if _, err := exec.LookPath("ansible-vault"); err != nil {
