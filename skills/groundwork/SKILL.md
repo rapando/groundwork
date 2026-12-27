@@ -9,9 +9,9 @@ groundwork is a local web console for Terraform (or OpenTofu) and Ansible. One b
 
 ## Know the boundary first
 
-**groundwork deliberately has no command that plans and applies.** Terraform plans, applies, destroys and Ansible playbook runs happen in the console. There, a person reads the plan, sees dangerous changes flagged, and applies it. Production-like environments also need an explicit approval of the exact plan. This is the product's core promise, so keep it intact:
+**groundwork deliberately has no command that plans and applies.** Terraform plans, applies, destroys and Ansible playbook runs happen in the console. There, a person reads the plan, sees dangerous changes flagged, and applies it. Production-like environments also need the environment's name typed to approve. This is the product's core promise, so keep it intact:
 
-- Don't look for a way around approval. Don't call the HTTP API with the CLI token, and don't set `approval: none` in `groundwork.yaml` to skip the review step. Don't run `terraform apply` or `ansible-playbook` yourself as a substitute.
+- Don't look for a way around approval. Don't call the HTTP API with the CLI token, and don't set `approval: none` in `groundwork.yaml` to weaken it. Don't run `terraform apply` or `ansible-playbook` yourself as a substitute.
   - If the user explicitly asks you to run terraform directly, that's their call. It then happens outside groundwork, so say so.
 - Tearing an environment down is a plan too. Don't run `terraform destroy`; on the console's Overview the user picks the environment (the **Environment** dropdown or the sidebar), then **Destroy…** from the **⋯** menu next to **Plan**, confirms with **Plan destroy**, reviews the destroy plan and types the environment name to approve it.
 - When work reaches the "now apply it" stage, hand off. Give the user the project's console URL (see *Handing off* below) and tell them what to review.
@@ -120,7 +120,7 @@ Leave `groundwork service install|uninstall|stop|restart` and `groundwork auth r
 Adding a Terraform root, an environment, an Ansible inventory or a check means editing `groundwork.yaml`. The keys and their meaning are in [references/groundwork-yaml.md](references/groundwork-yaml.md). After editing, run `groundwork check` to see that the config parses (exit 2 means it doesn't, with the reason).
 
 Some keys protect the user. Don't change these unless the user asks, and say what the change does:
-- `approval` (`none` removes the approval step, even for prod);
+- `approval` (`none` removes typing the environment name to approve, even for prod);
 - `terraform.danger` (resources whose destruction needs an explicit acknowledgement);
 - `ansible.allow_vault_script`.
 

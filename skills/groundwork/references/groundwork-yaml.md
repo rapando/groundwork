@@ -21,7 +21,7 @@ terraform:
         dev:  { workspace: dev,  var_files: [env/dev.tfvars] }
         prod: { workspace: prod, var_files: [env/prod.tfvars], approval: required }
   modules: [terraform/modules/*]   # globs; checked, never planned
-  danger: ["*_cache_cluster"]      # extra resource types whose destruction needs a typed acknowledgement
+  danger: ["*_cache_cluster"]      # extra resource types whose destruction needs an explicit acknowledgement
   plan_ttl: 1h              # how long a plan stays approvable
   run_timeout: 2h           # a plan or apply is stopped after this
   install_providers: true   # install providers as required_providers gains them, remove dropped ones
@@ -69,7 +69,7 @@ ignore: [vendor/, node_modules/, "**/.terraform/"]
 - **Environment and workspace names** are lowercase letters, digits and dashes. They end up in `terraform workspace select`, URLs and inventory lookups.
 - **Paths** are relative to the repository root, except Ansible inventory paths, which are relative to the Ansible project.
 - **A new Terraform directory isn't picked up until it's listed** under `roots` (planned) or matched by `modules` (checked only).
-- **`approval`**: environments named `prod`, `production`, `prd` or `live` need an explicit approval of each plan by default; others are applied from the console without one. `approval: required` adds the step to any environment, and `approval: none` removes it. Only set `none` when the user explicitly asks, and say what it does.
+- **`approval`**: environments named `prod`, `production`, `prd` or `live` need the environment's name typed to approve a plan by default; in others a person still reviews and approves each plan, without typing the name. `approval: required` asks for the name in any environment, and `approval: none` stops asking. A destroy plan always asks for it. Only set `none` when the user explicitly asks, and say what it does.
 - **`checks.enabled`** must name known checks. A check whose tool isn't installed is skipped with a hint, not failed.
 - **Verify your edits:** after editing, run `groundwork check` to confirm the file parses and the units are the ones you expect (`check --json | jq '.units[].id'`).
 
