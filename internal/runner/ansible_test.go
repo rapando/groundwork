@@ -13,6 +13,7 @@ import (
 
 	"github.com/rapando/groundwork/v2/internal/config"
 	"github.com/rapando/groundwork/v2/internal/events"
+	"github.com/rapando/groundwork/v2/internal/redact"
 	"github.com/rapando/groundwork/v2/internal/store"
 	"github.com/rapando/groundwork/v2/internal/vars"
 )
@@ -252,7 +253,10 @@ func TestCancelAnsibleMidPlay(t *testing.T) {
 }
 
 // A vault password typed in the console reaches the playbook through a pipe,
-// and is masked if a task prints it.
+// and is masked if the playbook prints it. ansible-core 2.22 masks vaulted
+// values and the vault password in its own output, so an assert checks the
+// decrypted value, and a lookup in the play's hosts prints the password
+// straight to stderr, where only groundwork can mask it.
 func TestAnsibleUsesTypedVaultPassword(t *testing.T) {
 	g := newAnsRig(t)
 	dir := filepath.Join(g.root, "ops")
@@ -263,8 +267,10 @@ func TestAnsibleUsesTypedVaultPassword(t *testing.T) {
 	if out, err := exec.Command("ansible-vault", "encrypt", "--vault-password-file="+pwFile, vf).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	os.WriteFile(filepath.Join(dir, "vaulted.yml"), []byte("---\n- hosts: web-1\n  gather_facts: false\n  vars_files: [vault.yml]\n  tasks:\n"+
-		"    - ansible.builtin.debug: {msg: \"word={{ vault_word }}\"}\n    - ansible.builtin.debug: {msg: \"pw=typed-Pw-42\"}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "vaulted.yml"), []byte("---\n- hosts: \"{{ lookup('ansible.builtin.pipe', 'echo raw=typed-Pw-42 >&2; echo web-1') }}\"\n"+
+		"  gather_facts: false\n  vars_files: [vault.yml]\n  tasks:\n"+
+		"    - ansible.builtin.assert: {that: vault_word == 'opened-it', success_msg: the word matches}\n"+
+		"    - ansible.builtin.debug: {msg: \"pw=typed-Pw-42\"}\n"), 0o644)
 
 	locked := g.submit(t, SubmitRequest{Kind: KindAnsCheck, Env: "dev", Playbook: "vaulted.yml"})
 	g.wait(t, locked, store.StatusFailed)
@@ -280,7 +286,7 @@ func TestAnsibleUsesTypedVaultPassword(t *testing.T) {
 		lines = append(lines, l.Text)
 	}
 	all := strings.Join(lines, "\n")
-	if !strings.Contains(all, "word=opened-it") || strings.Contains(all, "typed-Pw-42") {
-		t.Fatalf("want the vaulted value and the password masked:\n%s", all)
+	if !strings.Contains(all, "the word matches") || !strings.Contains(all, "raw="+redact.Mask) || strings.Contains(all, "typed-Pw-42") {
+		t.Fatalf("want the vaulted value checked and the password masked:\n%s", all)
 	}
 }
