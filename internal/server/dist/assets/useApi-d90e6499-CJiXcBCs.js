@@ -1,0 +1,1 @@
+import{O as e}from"./index-obP_7ZXJ.js";import{H as t,V as n}from"./workspace-Di7Zx2uK.js";function r(){return e(t)}function i(t){return e(n)}export{r as n,i as t};

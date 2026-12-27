@@ -9,11 +9,11 @@ groundwork is a local web console for Terraform (or OpenTofu) and Ansible. One b
 
 ## Know the boundary first
 
-**groundwork deliberately has no command that plans and applies.** Terraform plans, applies, destroys and Ansible playbook runs happen in the console. There, a person reads the plan, sees dangerous changes flagged, and applies it. Production-like environments also need an explicit approval of the exact plan. This is the product's core promise, so keep it intact:
+**groundwork deliberately has no command that plans and applies.** Terraform plans, applies, destroys and Ansible playbook runs happen in the console. There, a person reads the plan, sees dangerous changes flagged, and applies it. Production-like environments also need the environment's name typed to approve. This is the product's core promise, so keep it intact:
 
-- Don't look for a way around approval. Don't call the HTTP API with the CLI token, and don't set `approval: none` in `groundwork.yaml` to skip the review step. Don't run `terraform apply` or `ansible-playbook` yourself as a substitute.
+- Don't look for a way around approval. Don't call the HTTP API with the CLI token, and don't set `approval: none` in `groundwork.yaml` to weaken it. Don't run `terraform apply` or `ansible-playbook` yourself as a substitute.
   - If the user explicitly asks you to run terraform directly, that's their call. It then happens outside groundwork, so say so.
-- Tearing an environment down is a plan too. Don't run `terraform destroy`; the user picks **Destroy…** from the **⋯** menu on the environment's card in the console, reviews the destroy plan and types the environment name to approve it.
+- Tearing an environment down is a plan too. Don't run `terraform destroy`; on the console's Overview the user picks the environment (the **Environment** dropdown or the sidebar), then **Destroy…** from the **⋯** menu next to **Plan**, confirms with **Plan destroy**, reviews the destroy plan and types the environment name to approve it.
 - When work reaches the "now apply it" stage, hand off. Give the user the project's console URL (see *Handing off* below) and tell them what to review.
 - Everything below is read-only or local file generation, except `groundwork drift`. It runs refresh-only plans against real cloud APIs with the user's credentials. It changes nothing, but it is slow and touches real accounts, so run it when the task calls for it rather than reflexively.
 
@@ -45,7 +45,7 @@ groundwork check --fail-on warning              # make warnings fail too
 
 Exit codes: **0** clean · **1** findings at or above `--fail-on` (default `error`) · **2** config problem (no `groundwork.yaml`, unknown unit) · **3** a tool couldn't run.
 
-The JSON has `counts`, `units` (each with per-tool `results`: `status` is `ok`, `failed` or `skipped`, with a `message` saying why) and `diagnostics`:
+The JSON has `counts`, `units` (each with per-tool `results`: `status` is `ok`, `issues`, `failed` or `skipped`, the last two with a `message` saying why) and `diagnostics`:
 
 ```json
 {"unit": "tf:envs/dev", "tool": "validate", "severity": "error",
@@ -109,7 +109,9 @@ groundwork projects              # imported projects and their status
 groundwork add <folder | git URL>    # import more repositories (a URL is cloned)
 ```
 
-Use `--no-open` so you print the URL instead of popping a browser in the middle of your work, unless the user asked you to open it. Then tell them what to do there. For example: "Open the dev environment, click **Plan**, check that only `aws_s3_bucket.logs` is created, then approve."
+Use `--no-open` so you print the URL instead of popping a browser in the middle of your work, unless the user asked you to open it. The Overview shows one environment at a time, so name the one to pick (the **Environment** dropdown or the sidebar), or link straight to it by adding `?env=<name>` to the project URL (`http://localhost:7420/p/<id>/?env=dev`).
+
+Then tell them what to do there. For example: "On the Overview, pick **dev** under **Environment**, click **Plan**, check that only `aws_s3_bucket.logs` is created, then approve."
 
 Leave `groundwork service install|uninstall|stop|restart` and `groundwork auth reset` to the user. They change login items, stop runs in progress, or sign every browser out.
 
@@ -118,9 +120,15 @@ Leave `groundwork service install|uninstall|stop|restart` and `groundwork auth r
 Adding a Terraform root, an environment, an Ansible inventory or a check means editing `groundwork.yaml`. The keys and their meaning are in [references/groundwork-yaml.md](references/groundwork-yaml.md). After editing, run `groundwork check` to see that the config parses (exit 2 means it doesn't, with the reason).
 
 Some keys protect the user. Don't change these unless the user asks, and say what the change does:
-- `approval` (`none` removes the approval step, even for prod);
+- `approval` (`none` removes typing the environment name to approve, even for prod);
 - `terraform.danger` (resources whose destruction needs an explicit acknowledgement);
 - `ansible.allow_vault_script`.
+
+## Ansible roles and collections
+
+Declare them in the Ansible project's `requirements.yml` (also recognised: `collections/requirements.yml`, `roles/requirements.yml`, and each with `.yaml`) instead of running `ansible-galaxy`. groundwork uses its own `ANSIBLE_HOME`, so its runs and checks don't see what you install into `~/.ansible`.
+
+The service installs them in the background a few seconds after the file changes, while it hosts the project (`install_requirements`, on by default). A file that was already there isn't installed until it changes, and `groundwork check` never installs anything from it. The console's Code screen reports a failed install; it's retried when the file next changes.
 
 ## Secrets and ansible-vault
 
@@ -132,7 +140,7 @@ Creating, editing, encrypting and rekeying ansible-vault data happens in the con
 - Leave **Rekey** to the user: it changes the password everyone uses.
 - You can write the code that *uses* a secret: reference `{{ db_password }}` in a template or task, and tell the user which variable to add, in which vars file, as an encrypted value.
 
-The project's `vault_password_file` in `groundwork.yaml` (or `vault_identity_list` in `ansible.cfg`) tells groundwork how to open the vault. Without a password file, the user types the password in the console: **Unlock…** on Variables → Secrets. The service keeps it in memory until they lock the vault or the service stops. `doctor` reports a file that is missing or wrong, and warns when there is none, because then the console asks for the password. Doctor can't see whether the service has the vault unlocked. When a run fails with "no vault secrets found" (**Vault is locked**), send the user to Unlock. Never ask for the vault password, and don't create a password file for them unless they ask.
+The project's `vault_password_file` in `groundwork.yaml` (or `vault_identity_list` in `ansible.cfg`) tells groundwork how to open the vault. Without a password file, the user types the password in the console: **Unlock…** on Variables → Secrets. The service keeps it in memory until they lock the vault or the service stops. `doctor` reports a file that is missing, executable or readable by other users (not whether the password in it is right), and warns when there is none, because then the console asks for the password. Doctor can't see whether the service has the vault unlocked. When a run fails with "no vault secrets found" (**Vault is locked**), send the user to Unlock. Never ask for the vault password, and don't create a password file for them unless they ask.
 
 ## Passing data from Terraform to Ansible
 
@@ -147,3 +155,5 @@ output "ansible_hosts" {
   }
 }
 ```
+
+For a full worked example, from Terraform hosts to a playbook run, see the [tutorial](https://github.com/rapando/groundwork/blob/main/docs/tutorial-configure-hosts.md).
